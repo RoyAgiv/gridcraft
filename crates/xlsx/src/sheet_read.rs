@@ -177,6 +177,7 @@ fn read_sheet_format(e: &El, sheet: &mut Sheet) {
         let px = col_width_to_px(w);
         if px > 0.0 {
             sheet.default_col_width = px;
+            sheet.xlsx_default_col_width = (w.is_finite() && w > 0.0 && w <= 255.0).then_some(w);
         }
     } else if let Some(b) = e.attr_f64("baseColWidth") {
         let px = ((b.clamp(0.0, 255.0) * 7.0 + 5.0) / 8.0).ceil() * 8.0;

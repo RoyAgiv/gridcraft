@@ -814,6 +814,36 @@ fn legacy_if_and_iferror_arguments_are_intersected_inside_array_functions() {
     assert_eq!(text("D4"), "SUMPRODUCT(IF(@A1:A3>1,1,0))");
     assert_eq!(text("E4"), "SUMPRODUCT(IF(A1>1,A1:A3,0))");
 }
+/// Two distinct character widths can map to the same model pixel width. Saving
+/// an untouched import must retain the original width, including explicit defaults.
+#[test]
+fn imported_default_column_width_preserves_print_layout() {
+    fn saved_width(wb: &gridcraft_model::Workbook) -> Option<f64> {
+        let bytes = crate::write_xlsx(wb).unwrap();
+        let mut pkg = crate::package::Package::open(&bytes).unwrap();
+        let sheet = pkg.read_xml("xl/worksheets/sheet1.xml").unwrap().unwrap();
+        sheet.child("sheetFormatPr").unwrap().attr_f64("defaultColWidth")
+    }
+    for original in [11.53515625, 9.08, 9.140625] {
+        let body = format!(r#"<sheetFormatPr defaultColWidth="{original}" defaultRowHeight="15"/><sheetData/>"#);
+        let (mut wb, _) = read_xlsx(&minimal(&body, &[], "", "")).unwrap();
+        let sheet = wb.sheet(0).unwrap();
+        assert_eq!(sheet.default_col_width, crate::tables::col_width_to_px(original));
+        assert_eq!(saved_width(&wb), Some(original));
+        let saved = crate::write_xlsx(&wb).unwrap();
+        let (reopened, _) = read_xlsx(&saved).unwrap();
+        assert_eq!(saved_width(&reopened), Some(original));
+        wb.sheet_mut(0).unwrap().default_col_width = 100.0;
+        assert_eq!(saved_width(&wb), Some(crate::tables::px_to_col_width(100.0)));
+        wb.sheet_mut(0).unwrap().default_col_width = gridcraft_model::DEFAULT_COL_WIDTH;
+        if crate::tables::col_width_to_px(original) != gridcraft_model::DEFAULT_COL_WIDTH {
+            assert_eq!(saved_width(&wb), None);
+        }
+    }
+    let (wb, _) = read_xlsx(&minimal(r#"<sheetFormatPr baseColWidth="8" defaultRowHeight="15"/><sheetData/>"#, &[], "", "")).unwrap();
+    assert_eq!(saved_width(&wb), None);
+}
+
 /// `customWidth="1"` pins a column even when its width rounds to the default: Standard Width does not
 /// move it, and a save must keep its `<col>` (openpyxl writes 9.08 for Excel's 8.43, #1607).
 #[test]
